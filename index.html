@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0F1220" />
+  <title>StudyPro — Planejamento Inteligente</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="sidebar" aria-label="Navegação">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">SP</div>
+        <div>
+          <div class="brand-title">StudyPro</div>
+          <div class="brand-sub">Offline • Sem login</div>
+        </div>
+      </div>
+
+      <nav class="nav" id="nav">
+        <a class="nav-item" href="#/dashboard" data-route="dashboard">
+          <span class="ico">🏠</span><span>Dashboard</span>
+        </a>
+        <a class="nav-item" href="#/plano" data-route="plano">
+          <span class="ico">📚</span><span>Plano</span>
+        </a>
+        <a class="nav-item" href="#/cronograma" data-route="cronograma">
+          <span class="ico">📅</span><span>Cronograma</span>
+        </a>
+        <a class="nav-item" href="#/pendencias" data-route="pendencias">
+          <span class="ico">⏳</span><span>Pendências</span>
+        </a>
+        <a class="nav-item" href="#/diario" data-route="diario">
+          <span class="ico">📓</span><span>Diário</span>
+        </a>
+        <a class="nav-item" href="#/questoes" data-route="questoes">
+          <span class="ico">📊</span><span>Questões</span>
+        </a>
+        <a class="nav-item" href="#/config" data-route="config">
+          <span class="ico">⚙️</span><span>Config</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="btn btn-ghost" id="themeToggle" type="button">🌙 Alternar tema</button>
+        <div class="mini">
+          <span class="dot" id="saveDot" aria-hidden="true"></span>
+          <span id="saveText">Salvo</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="btn btn-ghost mobile-only" id="menuBtn" type="button">☰</button>
+        <div class="topbar-title" id="pageTitle">Dashboard</div>
+        <div class="topbar-actions">
+          <button class="btn btn-ghost" id="exportBtn" type="button">⬇️ Exportar</button>
+          <button class="btn btn-ghost" id="importBtn" type="button">⬆️ Importar</button>
+          <input id="importFile" type="file" accept="application/json" hidden />
+        </div>
+      </header>
+
+      <section class="content" id="view">
+        <!-- Views rendered by JS -->
+      </section>
+
+      <footer class="footer">
+        <span>StudyPro • Offline</span>
+        <span class="muted">Dica: adicione à tela inicial (Android/iOS) para usar como app.</span>
+      </footer>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <template id="tpl-dashboard">
+    <div class="grid">
+      <div class="card stat">
+        <div class="stat-title">Horas na semana</div>
+        <div class="stat-value" id="kpiWeekHours">0,0</div>
+        <div class="stat-sub muted" id="kpiWeekRange">—</div>
+      </div>
+      <div class="card stat">
+        <div class="stat-title">Meta semanal</div>
+        <div class="stat-value" id="kpiGoal">0</div>
+        <div class="stat-sub" id="kpiGoalStatus">—</div>
+      </div>
+      <div class="card stat">
+        <div class="stat-title">Progresso geral</div>
+        <div class="stat-value" id="kpiProgress">0%</div>
+        <div class="progress">
+          <div class="bar" id="kpiProgressBar"></div>
+        </div>
+      </div>
+      <div class="card stat">
+        <div class="stat-title">Pendências</div>
+        <div class="stat-value" id="kpiTodos">0</div>
+        <div class="stat-sub muted" id="kpiOverdue">0 atrasadas</div>
+      </div>
+
+      <div class="card span-6">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Evolução semanal</div>
+            <div class="muted">Últimas 8 semanas</div>
+          </div>
+        </div>
+        <canvas class="chart" id="chartWeeks" width="800" height="260"></canvas>
+      </div>
+
+      <div class="card span-6">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Desempenho por disciplina</div>
+            <div class="muted">Baseado em questões</div>
+          </div>
+        </div>
+        <canvas class="chart" id="chartPerf" width="800" height="260"></canvas>
+      </div>
+
+      <div class="card span-12">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Próxima atividade</div>
+            <div class="muted">Puxada das pendências com prazo</div>
+          </div>
+        </div>
+        <div class="next" id="nextTask">—</div>
+      </div>
+    </div>
+  </template>
+
+  <template id="tpl-plano">
+    <div class="row">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Plano de Estudos</div>
+            <div class="muted">Matéria → Disciplina → Tópico (dropdown)</div>
+          </div>
+          <div class="card-actions">
+            <button class="btn" id="planAdd">＋ Novo</button>
+            <button class="btn btn-ghost" id="planClear">Limpar</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="table" id="planTable">
+            <thead>
+              <tr>
+                <th>Matéria</th>
+                <th>Disciplina</th>
+                <th>Tópico</th>
+                <th>Peso</th>
+                <th>Dificuldade</th>
+                <th>Status</th>
+                <th>Início</th>
+                <th>Prazo</th>
+                <th>Prev.</th>
+                <th>Real.</th>
+                <th>%</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <template id="tpl-cronograma">
+    <div class="grid">
+      <div class="card span-12">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Cronograma Semanal</div>
+            <div class="muted">Arraste e solte blocos • Clique para editar</div>
+          </div>
+          <div class="card-actions">
+            <button class="btn" id="schedAdd">＋ Bloco</button>
+            <button class="btn btn-ghost" id="schedClear">Limpar semana</button>
+          </div>
+        </div>
+        <div class="sched" id="sched">
+          <div class="sched-head">
+            <div class="h">Hora</div>
+            <div class="d">Seg</div><div class="d">Ter</div><div class="d">Qua</div><div class="d">Qui</div><div class="d">Sex</div><div class="d">Sáb</div><div class="d">Dom</div>
+          </div>
+          <div class="sched-body" id="schedGrid"></div>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <template id="tpl-pendencias">
+    <div class="grid">
+      <div class="card span-12">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Pendências</div>
+            <div class="muted">Prioridade, prazo e status</div>
+          </div>
+          <div class="card-actions">
+            <button class="btn" id="todoAdd">＋ Nova</button>
+            <button class="btn btn-ghost" id="todoClear">Limpar</button>
+          </div>
+        </div>
+        <div class="filters">
+          <select id="todoFilterPriority" class="input">
+            <option value="">Prioridade (todas)</option>
+            <option>Alta</option><option>Média</option><option>Baixa</option>
+          </select>
+          <select id="todoFilterStatus" class="input">
+            <option value="">Status (todos)</option>
+            <option>Não iniciado</option><option>Em andamento</option><option>Revisando</option><option>Concluído</option>
+          </select>
+          <input id="todoSearch" class="input" placeholder="Buscar..." />
+        </div>
+        <div class="table-wrap">
+          <table class="table" id="todoTable">
+            <thead>
+              <tr>
+                <th>Atividade</th>
+                <th>Matéria</th>
+                <th>Disciplina</th>
+                <th>Prioridade</th>
+                <th>Prazo</th>
+                <th>Status</th>
+                <th>✔</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <template id="tpl-diario">
+    <div class="grid">
+      <div class="card span-12">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Diário de Estudos</div>
+            <div class="muted">Registre sessões e produtividade</div>
+          </div>
+          <div class="card-actions">
+            <button class="btn" id="logAdd">＋ Sessão</button>
+            <button class="btn btn-ghost" id="logClear">Limpar</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="table" id="logTable">
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th>Matéria</th>
+                <th>Disciplina</th>
+                <th>Tipo</th>
+                <th>Início</th>
+                <th>Fim</th>
+                <th>Duração</th>
+                <th>Conteúdo</th>
+                <th>Prod.</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <template id="tpl-questoes">
+    <div class="grid">
+      <div class="card span-12">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Controle de Questões</div>
+            <div class="muted">% automático e gráficos no dashboard</div>
+          </div>
+          <div class="card-actions">
+            <button class="btn" id="qAdd">＋ Registro</button>
+            <button class="btn btn-ghost" id="qClear">Limpar</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="table" id="qTable">
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th>Matéria</th>
+                <th>Disciplina</th>
+                <th>Banca</th>
+                <th>Questões</th>
+                <th>Acertos</th>
+                <th>%</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <template id="tpl-config">
+    <div class="grid">
+      <div class="card span-6">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Configurações</div>
+            <div class="muted">Tudo local no seu celular</div>
+          </div>
+        </div>
+        <div class="form">
+          <label class="label">Meta semanal (horas)</label>
+          <input class="input" id="cfgGoal" type="number" min="0" step="0.5" />
+          <div class="sep"></div>
+          <button class="btn" id="cfgSave" type="button">Salvar</button>
+        </div>
+      </div>
+
+      <div class="card span-6">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Matérias e Disciplinas</div>
+            <div class="muted">Crie a hierarquia do seu edital</div>
+          </div>
+          <div class="card-actions">
+            <button class="btn" id="addMateria">＋ Matéria</button>
+          </div>
+        </div>
+        <div id="cfgMaterias" class="materias"></div>
+      </div>
+
+      <div class="card span-12">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Banco de Tópicos</div>
+            <div class="muted">Serve para o dropdown Matéria → Disciplina → Tópico no Plano</div>
+          </div>
+          <div class="card-actions">
+            <button class="btn" id="topicAdd">＋ Tópico</button>
+            <button class="btn btn-ghost" id="topicClear">Limpar banco</button>
+          </div>
+        </div>
+        <div class="filters">
+          <select id="topicFilterMateria" class="input"></select>
+          <select id="topicFilterDisc" class="input"></select>
+          <input id="topicSearch" class="input" placeholder="Buscar tópico..." />
+        </div>
+        <div class="table-wrap">
+          <table class="table" id="topicTable">
+            <thead>
+              <tr>
+                <th>Matéria</th>
+                <th>Disciplina</th>
+                <th>Tópico</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <template id="tpl-modal">
+    <div class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal">
+        <div class="modal-head">
+          <div class="modal-title" id="modalTitle">Editar</div>
+          <button class="btn btn-ghost" data-close type="button">✕</button>
+        </div>
+        <div class="modal-body" id="modalBody"></div>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" data-close type="button">Cancelar</button>
+          <button class="btn" id="modalOk" type="button">Salvar</button>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <script src="storage.js"></script>
+  <script src="charts.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
